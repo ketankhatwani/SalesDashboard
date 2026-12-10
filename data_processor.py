@@ -14,11 +14,6 @@ import pandas as pd
 
 EXCEL_PATH = Path(__file__).resolve().parent / "Data" / "SALES 3-9-2025 TO 31-3-2026.xlsx"
 
-MONTH_ORDER = [
-    "September", "October", "November", "December",
-    "January", "February", "March", "April", "May", "June", "July", "August"
-]
-
 SHEET_ALIASES = {"Dcember": "December"}
 
 COLUMNS = ["Date", "Day", "Collection", "Credit", "Debit", "Total"]
@@ -26,6 +21,12 @@ COLUMNS = ["Date", "Day", "Collection", "Credit", "Debit", "Total"]
 
 def _clean_sheet_name(name: str) -> str:
     return SHEET_ALIASES.get(name.strip(), name.strip())
+
+
+def _chronological_month_order(df: pd.DataFrame) -> list[str]:
+    """Return month names ordered chronologically by their first occurrence date."""
+    first_dates = df.groupby("Month", sort=False)["Date"].min()
+    return first_dates.sort_values().index.tolist()
 
 
 def load_sales_data(excel_path: str | Path = EXCEL_PATH) -> pd.DataFrame:
@@ -63,10 +64,6 @@ def load_sales_data(excel_path: str | Path = EXCEL_PATH) -> pd.DataFrame:
 
     data = pd.concat(frames, ignore_index=True)
     data = data.sort_values("Date").reset_index(drop=True)
-
-    month_rank = {m: i for i, m in enumerate(MONTH_ORDER)}
-    data["_rank"] = data["Month"].map(month_rank)
-    data = data.sort_values(["_rank", "Date"]).drop(columns="_rank").reset_index(drop=True)
     return data
 
 
@@ -83,7 +80,8 @@ def compute_kpis(df: pd.DataFrame) -> dict:
         df.groupby("Month", as_index=False)[["Collection", "Credit", "Debit", "Total"]]
         .sum()
     )
-    monthly["_rank"] = monthly["Month"].map({m: i for i, m in enumerate(MONTH_ORDER)})
+    month_order = _chronological_month_order(df)
+    monthly["_rank"] = monthly["Month"].map({m: i for i, m in enumerate(month_order)})
     monthly = monthly.sort_values("_rank").drop(columns="_rank")
 
     best_month_row = monthly.loc[monthly["Total"].idxmax()]
@@ -119,7 +117,8 @@ def monthly_summary(df: pd.DataFrame) -> list[dict]:
         df.groupby("Month", as_index=False)[["Collection", "Credit", "Debit", "Total"]]
         .sum()
     )
-    monthly["_rank"] = monthly["Month"].map({m: i for i, m in enumerate(MONTH_ORDER)})
+    month_order = _chronological_month_order(df)
+    monthly["_rank"] = monthly["Month"].map({m: i for i, m in enumerate(month_order)})
     monthly = monthly.sort_values("_rank").drop(columns="_rank").reset_index(drop=True)
 
     result = []
@@ -132,7 +131,7 @@ def monthly_summary(df: pd.DataFrame) -> list[dict]:
             "credit": round(float(row["Credit"]), 2),
             "debit": round(float(row["Debit"]), 2),
             "total": round(float(row["Total"]), 2),
-            "avg_daily": round(float(row["Total"]) / n, 2) if n else 0.0,
+            "avg_daily": round(float(row["Collection"] + row["Debit"]) / n, 2) if n else 0.0,
         })
     return result
 
@@ -214,7 +213,7 @@ def load_all(start_date: str | None = None, end_date: str | None = None) -> dict
         "weekday": weekday_summary(df),
         "top_days": top_days(df),
         "recent": recent_transactions(df),
-        "months": MONTH_ORDER,
+        "months": _chronological_month_order(df),
         "date_range": {
             "min": date_min.strftime("%Y-%m-%d") if pd.notna(date_min) else "",
             "max": date_max.strftime("%Y-%m-%d") if pd.notna(date_max) else "",

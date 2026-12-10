@@ -106,7 +106,7 @@ function renderKpis() {
     {
       cls: "kpi-avg", icon: "&#128336;", color: "#8b5cf6",
       label: "Avg Daily Collection", value: fmt(kpis.avg_daily_collection),
-      sub: "Per working day",
+      sub: "Collection + Debit",
     },
     {
       cls: "kpi-bestmonth", icon: "&#127969;", color: "#3b82f6",
